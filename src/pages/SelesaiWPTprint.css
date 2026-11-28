@@ -1,0 +1,79 @@
+.selesaiwpt-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.selesaiwpt-pdf {
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 1px solid #0f766e;
+  background-color: #0f766e;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.selesaiwpt-pdf:hover {
+  background-color: #115e59;
+}
+
+.selesaiwpt-print-meta {
+  display: none;
+  margin: -16px 0 24px 0;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+@page {
+  margin: 14mm;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .selesaiwpt-container,
+  .selesaiwpt-container * {
+    visibility: visible;
+  }
+
+  .selesaiwpt-container {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    min-height: 0;
+    padding: 0;
+    background-color: #ffffff;
+  }
+
+  .selesaiwpt-noprint {
+    display: none !important;
+  }
+
+  .selesaiwpt-card {
+    max-width: none;
+    padding: 0;
+    border-radius: 0;
+  }
+
+  .selesaiwpt-print-meta {
+    display: block;
+  }
+
+  .selesaiwpt-body {
+    grid-template-columns: 1.3fr 1fr;
+    gap: 24px;
+  }
+
+  .selesaiwpt-container,
+  .selesaiwpt-container * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

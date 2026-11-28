@@ -1,99 +1,175 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import './SelesaiPAPIpage.css'
 
-function RadarChart({ data }) {
-  const size = 500
-  const center = size / 2
-  const maxRadius = size / 2 - 60
-  const levels = 4
+const NAMA_GRUP = {
+  'Work Direction': 'Arah kerja',
+  Leadership: 'Kepemimpinan',
+  Activity: 'Aktivitas',
+  'Social Nature': 'Hubungan sosial',
+  'Work Style': 'Gaya kerja',
+  Temperament: 'Temperamen',
+  Followership: 'Kepatuhan',
+}
 
-  const angleStep = (2 * Math.PI) / data.length
+const NAMA_SKALA = {
+  N: 'Kebutuhan menyelesaikan tugas',
+  G: 'Peran pekerja keras',
+  A: 'Kebutuhan berprestasi',
+  L: 'Peran kepemimpinan',
+  P: 'Kebutuhan mengatur orang lain',
+  I: 'Kemudahan mengambil keputusan',
+  T: 'Tempo kerja',
+  V: 'Tipe energik',
+  O: 'Kebutuhan kedekatan dan kasih sayang',
+  B: 'Kebutuhan menjadi bagian kelompok',
+  S: 'Keluasan pergaulan sosial',
+  X: 'Kebutuhan diperhatikan',
+  C: 'Tipe terorganisir',
+  D: 'Minat pada detail',
+  R: 'Tipe teoretis',
+  Z: 'Kebutuhan akan perubahan',
+  E: 'Ketahanan emosi',
+  K: 'Kebutuhan bersikap tegas',
+  F: 'Kebutuhan mendukung otoritas',
+  W: 'Kebutuhan aturan dan pengawasan',
+}
 
-  const getPoint = (index, ratio) => {
-    const angle = angleStep * index - Math.PI / 2
-    const r = maxRadius * ratio
-    return {
-      x: center + r * Math.cos(angle),
-      y: center + r * Math.sin(angle),
-    }
-  }
+// Rentang skor yang dibutuhkan jabatan: kode skala -> [min, max] (inklusif).
+// D dan K di bawah hanya contoh dari desain. ISI skala lain sesuai profil
+// jabatan dari psikolog. Skala yang belum diisi tampil "Belum diatur" dan
+// tidak dihitung sebagai "perlu perhatian".
+const RENTANG_JABATAN = {
+  D: [4, 7],
+  K: [4, 6],
+  // contoh: N: [5, 9],
+}
 
-  const scorePoints = data
-    .map((d, i) => {
-      const ratio = d.maxScore > 0 ? d.score / d.maxScore : 0
-      const p = getPoint(i, ratio)
-      return `${p.x},${p.y}`
-    })
-    .join(' ')
+const KATEGORI = [
+  { label: 'Rendah', dari: 0, sampai: 2 },
+  { label: 'Sedang', dari: 3, sampai: 6 },
+  { label: 'Tinggi', dari: 7, sampai: 9 },
+]
+const ANGKA = Array.from({ length: 10 }, (_, i) => i)
 
-  const gridPolygons = Array.from({ length: levels }, (_, levelIndex) => {
-    const ratio = (levelIndex + 1) / levels
-    return data
-      .map((_, i) => {
-        const p = getPoint(i, ratio)
-        return `${p.x},${p.y}`
-      })
-      .join(' ')
-  })
+const kelasSel = (n) =>
+  KATEGORI.find((k) => n >= k.dari && n <= k.sampai).label.toLowerCase()
+
+function evaluasi(code, score) {
+  const r = RENTANG_JABATAN[code]
+  if (!r) return { status: 'belum', selisih: 0 }
+  if (score < r[0]) return { status: 'bawah', selisih: score - r[0] }
+  if (score > r[1]) return { status: 'atas', selisih: score - r[1] }
+  return { status: 'sesuai', selisih: 0 }
+}
+
+function teksStatus(status, selisih) {
+  if (status === 'bawah') return `↓ Di bawah (−${Math.abs(selisih)})`
+  if (status === 'atas') return `↑ Di atas (+${selisih})`
+  if (status === 'sesuai') return '✓ Sesuai'
+  return 'Belum diatur'
+}
+
+function HeaderSkala() {
+  return (
+    <div className="papires-row papires-header">
+      <div />
+      <div>
+        <div className="papires-kategori">
+          {KATEGORI.map((k) => (
+            <span key={k.label} style={{ gridColumn: `${k.dari + 1} / ${k.sampai + 2}` }}>
+              {k.label}
+            </span>
+          ))}
+        </div>
+        <div className="papires-angka">
+          {ANGKA.map((n) => (
+            <span key={n}>{n}</span>
+          ))}
+        </div>
+      </div>
+      <div />
+    </div>
+  )
+}
+
+function BarisSkala({ item }) {
+  const rentang = RENTANG_JABATAN[item.code]
+  const perhatian = item.status === 'bawah' || item.status === 'atas'
 
   return (
-    <svg viewBox={`0 0 ${size} ${size}`} className="radar-svg">
-      {gridPolygons.map((points, i) => (
-        <polygon key={i} points={points} className="radar-grid" />
-      ))}
+    <div className="papires-row papires-item">
+      <div className="papires-name">
+        <span className="papires-code">{item.code}</span>
+        <span>{NAMA_SKALA[item.code] || item.name}</span>
+      </div>
 
-      {data.map((_, i) => {
-        const p = getPoint(i, 1)
-        return (
-          <line
-            key={i}
-            x1={center}
-            y1={center}
-            x2={p.x}
-            y2={p.y}
-            className="radar-axis-line"
+      <div className="papires-track">
+        {ANGKA.map((n) => (
+          <div key={n} className={`papires-cell ${kelasSel(n)}`} />
+        ))}
+        {rentang && (
+          <div
+            className="papires-range"
+            style={{
+              left: `${rentang[0] * 10}%`,
+              width: `${(rentang[1] - rentang[0] + 1) * 10}%`,
+            }}
           />
-        )
-      })}
+        )}
+        <span
+          className={`papires-marker ${perhatian ? 'warn' : ''}`}
+          style={{ left: `${item.score * 10 + 5}%` }}
+        >
+          {item.score}
+        </span>
+      </div>
 
-      <polygon points={scorePoints} className="radar-score-area" />
-
-      {data.map((d, i) => {
-        const ratio = d.maxScore > 0 ? d.score / d.maxScore : 0
-        const p = getPoint(i, ratio)
-        return <circle key={i} cx={p.x} cy={p.y} r="4" className="radar-score-dot" />
-      })}
-
-      {data.map((d, i) => {
-        const p = getPoint(i, 1.14)
-        return (
-          <text key={i} x={p.x} y={p.y} className="radar-label" textAnchor="middle" dominantBaseline="middle">
-            {d.code}
-          </text>
-        )
-      })}
-    </svg>
+      <div className={`papires-status ${item.status}`}>
+        {teksStatus(item.status, item.selisih)}
+      </div>
+    </div>
   )
 }
 
 function SelesaiPAPIpage() {
   const [scores, setScores] = useState(null)
+  const [filter, setFilter] = useState('perlu')
+  const [modeCetak, setModeCetak] = useState(false)
   const navigate = useNavigate()
 
   useEffect(() => {
     const saved = localStorage.getItem('papiScores')
-    if (saved) {
-      setScores(JSON.parse(saved))
-    }
+    if (saved) setScores(JSON.parse(saved))
   }, [])
+useEffect(() => {
+  if (!modeCetak) return
+  const judulAsal = document.title
+  document.title = 'Hasil-PAPI-Kostick' // jadi nama file PDF yang disarankan
+  const selesai = () => {
+    document.title = judulAsal
+    setModeCetak(false)
+  }
+  window.addEventListener('afterprint', selesai)
+  const timer = setTimeout(() => window.print(), 150)
+  return () => {
+    clearTimeout(timer)
+    document.title = judulAsal
+    window.removeEventListener('afterprint', selesai)
+  }
+}, [modeCetak])
+
+  const evaluated = useMemo(
+    () => (scores ? scores.map((s) => ({ ...s, ...evaluasi(s.code, s.score) })) : []),
+    [scores]
+  )
 
   if (!scores) {
     return (
-      <div className="selesai-container">
-        <div className="selesai-empty">
-          <p>Belum ada hasil test yang tersimpan.</p>
-          <button className="selesai-button" onClick={() => navigate('/SoalPAPI')}>
+      <div className="papires-container">
+        <div className="papires-card papires-empty">
+          <p>Belum ada hasil test PAPI yang tersimpan.</p>
+          <button className="papires-button" onClick={() => navigate('/SoalPAPI')}>
             Kembali ke Halaman Test
           </button>
         </div>
@@ -101,57 +177,84 @@ function SelesaiPAPIpage() {
     )
   }
 
-  const grouped = scores.reduce((acc, item) => {
+  const perluPerhatian = evaluated.filter((s) => s.status === 'bawah' || s.status === 'atas')
+  const jumlahDiatur = evaluated.filter((s) => s.status !== 'belum').length
+  const tampil = filter === 'semua' || modeCetak ? evaluated : perluPerhatian
+
+  const grouped = tampil.reduce((acc, item) => {
     if (!acc[item.group]) acc[item.group] = []
     acc[item.group].push(item)
     return acc
   }, {})
 
   return (
-    <div className="selesai-container">
-      <p className="selesai-label">Personality and Preference Inventory</p>
-      <h1 className="selesai-title">Hasil Test PAPI</h1>
-      <p className="selesai-desc">
-        Berikut adalah ringkasan hasil test kepribadian berdasarkan 20 dimensi PAPI Kostick.
-      </p>
-
-      <div className="selesai-chart-card">
-        <RadarChart data={scores} />
-      </div>
-
-      {Object.entries(grouped).map(([groupName, items]) => (
-        <div key={groupName} className="selesai-card">
-          <h2 className="selesai-group-title">{groupName}</h2>
-          <div className="selesai-score-list">
-            {items.map((item) => {
-              const percent = item.maxScore > 0 ? Math.round((item.score / item.maxScore) * 100) : 0
-              return (
-                <div key={item.code} className="selesai-score-row">
-                  <div className="selesai-score-info">
-                    <span className="selesai-score-code">{item.code}</span>
-                    <span className="selesai-score-name">{item.name}</span>
-                  </div>
-                  <div className="selesai-score-bar-wrap">
-                    <div className="selesai-score-bar-track">
-                      <div
-                        className="selesai-score-bar-fill"
-                        style={{ width: `${percent}%` }}
-                      />
-                    </div>
-                    <span className="selesai-score-value">
-                      {item.score}/{item.maxScore}
-                    </span>
-                  </div>
-                </div>
-              )
-            })}
+    <div className="papires-container">
+      <div className="papires-card">
+        <div className="papires-top">
+          <div>
+            <h1 className="papires-title">PAPI Kostick: gaya kerja dan kepribadian</h1>
+            <p className="papires-subtitle">{evaluated.length} skala, skor 0 sampai 9.</p>
+            <p className="papires-print-meta">
+              Dicetak pada{' '}
+              {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}
+            </p>
           </div>
+          <div className="papires-filter papires-noprint">
+              <button
+                className={`papires-pill ${filter === 'semua' ? 'aktif' : ''}`}
+                onClick={() => setFilter('semua')}
+              >
+                Semua skala ({evaluated.length})
+              </button>
+              <button
+                className={`papires-pill ${filter === 'perlu' ? 'aktif' : ''}`}
+                onClick={() => setFilter('perlu')}
+              >
+                Perlu perhatian ({perluPerhatian.length})
+              </button>
+              <button className="papires-pill papires-pdf" onClick={() => setModeCetak(true)}>
+                ↓ Unduh PDF
+              </button>
+            </div>
         </div>
-      ))}
 
-      <button className="selesai-button" onClick={() => navigate('/Dashboard')}>
-        Kembali ke Dashboard
-      </button>
+        <div className="papires-legend">
+          <span><i className="papires-dot" /> Skor kandidat</span>
+          <span><i className="papires-dot warn" /> Di luar rentang</span>
+          <span><i className="papires-line-sample" /> Rentang yang dibutuhkan jabatan</span>
+        </div>
+
+        {jumlahDiatur < evaluated.length && (
+          <p className="papires-info">
+            Rentang jabatan baru diatur untuk {jumlahDiatur} dari {evaluated.length} skala.
+          </p>
+        )}
+
+        {tampil.length === 0 ? (
+          <p className="papires-none">
+            Tidak ada skala yang perlu diperhatikan
+            {jumlahDiatur < evaluated.length ? ' (dari skala yang rentangnya sudah diatur)' : ''}.
+          </p>
+        ) : (
+          <div className="papires-scroll">
+            <div className="papires-table">
+              <HeaderSkala />
+              {Object.entries(grouped).map(([grup, items]) => (
+                <div key={grup} className="papires-group">
+                  <h2 className="papires-group-title">{NAMA_GRUP[grup] || grup}</h2>
+                  {items.map((item) => (
+                    <BarisSkala key={item.code} item={item} />
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <button className="papires-button papires-noprint" onClick={() => navigate('/Dashboard')}>
+          Kembali ke Dashboard
+        </button>
+      </div>
     </div>
   )
 }

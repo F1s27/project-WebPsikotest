@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { estimasiIQ } from '../utils/calculateWptScore'
 import './SelesaiWPTpage.css'
+import './SelesaiWPTprint.css'
 
 const KATEGORI = [
   { label: 'Sangat rendah (0-9)', min: 0, max: 9 },
@@ -81,6 +82,17 @@ function SelesaiWPTpage() {
   const [hasil, setHasil] = useState(null)
   const navigate = useNavigate()
 
+  const handleUnduhPdf = () => {
+  const judulAsal = document.title
+  document.title = 'Hasil-WPT' // jadi nama file PDF yang disarankan
+  const selesai = () => {
+    document.title = judulAsal
+    window.removeEventListener('afterprint', selesai)
+  }
+  window.addEventListener('afterprint', selesai)
+  window.print()
+}
+
   useEffect(() => {
     const saved = localStorage.getItem('wptHasil')
     if (saved) {
@@ -111,10 +123,21 @@ function SelesaiWPTpage() {
   return (
     <div className="selesaiwpt-container">
       <div className="selesaiwpt-card">
+        <div className="selesaiwpt-top">
+  <div>
         <h1 className="selesaiwpt-title">WPT: kemampuan kognitif umum</h1>
         <p className="selesaiwpt-subtitle">
           50 soal dalam 12 menit. Skor tertinggi {SKOR_MAKSIMAL}.
         </p>
+        <p className="selesaiwpt-print-meta">
+          Dicetak pada{' '}
+          {new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}
+        </p>
+      </div>
+      <button className="selesaiwpt-pdf selesaiwpt-noprint" onClick={handleUnduhPdf}>
+        ↓ Unduh PDF
+      </button>
+    </div>
 
         <div className="selesaiwpt-body">
           <div className="selesaiwpt-chart-col">
@@ -161,7 +184,7 @@ function SelesaiWPTpage() {
           </div>
         </div>
 
-        <button className="selesaiwpt-button" onClick={() => navigate('/Dashboard')}>
+        <button className="selesaiwpt-button selesaiwpt-noprint" onClick={() => navigate('/Dashboard')}>
           Kembali ke Dashboard
         </button>
       </div>
